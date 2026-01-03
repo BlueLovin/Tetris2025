@@ -1,21 +1,106 @@
 #include <stdio.h>
 #include <unistd.h>
+#include <signal.h>
+#include <termios.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 #include "game.h"
 
-void GameLoop(struct Game *game)
+// ai generated, i want to focus on game logic not boring terminal crap
+int tty_raw_mode(void)
+{
+    struct termios t;
+    if (tcgetattr(STDIN_FILENO, &t) == -1)
+        return -1;
+    t.c_lflag &= ~(ICANON | ECHO); /* raw, no echo */
+    t.c_cc[VMIN] = 0;              /* return immediately */
+    t.c_cc[VTIME] = 0;
+    if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &t) == -1)
+        return -1;
+
+    int fl = fcntl(STDIN_FILENO, F_GETFL, 0);
+    if (fl == -1)
+        return -1;
+    if (fcntl(STDIN_FILENO, F_SETFL, fl | O_NONBLOCK) == -1)
+        return -1;
+
+    return 0;
+}
+
+// also ai gen
+/* Returns one of: 0 = none, 'a' = left, 'd' = right, 's' = down, 'w' = rotate, 'q' = quit */
+int get_key(void)
+{
+    static unsigned char buf[4];
+    static int n = 0;
+
+    unsigned char c;
+    while (read(STDIN_FILENO, &c, 1) == 1)
+    {
+        if (n == 0 && c == 0x1B)
+        { /* possible arrow start */
+            buf[n++] = c;
+            continue;
+        }
+        if (n == 1 && c == 0x5B)
+        { /* second byte of arrow */
+            buf[n++] = c;
+            continue;
+        }
+        if (n == 2)
+        { /* third byte: A B C D */
+            n = 0;
+            switch (c)
+            {
+            case 0x41:
+                return 'w'; /* up    -> rotate */
+            case 0x42:
+                return 's'; /* down  -> soft drop */
+            case 0x43:
+                return 'd'; /* right */
+            case 0x44:
+                return 'a'; /* left  */
+            }
+        }
+        n = 0; /* fall-through: single byte */
+        switch (c)
+        {
+        case 'a':
+        case 'A':
+            return 'a';
+        case 'd':
+        case 'D':
+            return 'd';
+        case 's':
+        case 'S':
+            return 's';
+        case 'w':
+        case 'W':
+            return 'w';
+        case 'q':
+        case 'Q':
+        case 0x03:
+            return 'q'; /* ctrl-c */
+        }
+    }
+    return 0;
+}
+
+void game_loop(struct Game *game)
 {
     while (1)
     {
-        DrawGame(game);
+        check_input(game);
+        draw_game(game);
+
         sleep(game->TICK_RATE);
     }
 }
 
-void DrawGame(struct Game *game)
+void draw_game(struct Game *game)
 {
     printf("\033[H"); // move cursor to top left of terminal
-    printf("\033[J"); // Clear term from cursor down
     for (int rowIdx = 0; rowIdx < NUM_ROWS; rowIdx++)
     {
         for (int colIdx = 0; colIdx < NUM_COLS; colIdx++)
@@ -27,8 +112,24 @@ void DrawGame(struct Game *game)
     }
 }
 
+void check_input(struct Game *game)
+{
+    int pressed_key = get_key();
+    if (pressed_key)
+        game->board[0][0] = 1;
+}
+
+void quit(int signum)
+{
+    printf("\e[?25h"); // Show term cursor
+    printf("Thanks for playing.");
+    signal(SIGINT, SIG_DFL);
+    raise(SIGINT);
+}
+
 int main()
 {
+    signal(SIGINT, quit);
     struct Game g = {.board = {{0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
@@ -39,9 +140,15 @@ int main()
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0}},
-                     .TICK_RATE = 1};
+                     .TICK_RATE = 0.5};
 
-    GameLoop(&g);
-    printf("hello world!\n");
+    setbuf(stdout, NULL);
+    tty_raw_mode();
+    printf("\033[H");         // move cursor to top left of terminal
+    printf("\033[J");         // Clear term from cursor down
+    fputs("\e[?25l", stdout); /* hide the cursor */
+
+    game_loop(&g);
+
     return 0;
 }
