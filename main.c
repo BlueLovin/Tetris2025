@@ -126,6 +126,14 @@ void update_board(struct Game *game)
     game->currentPiece->y++;
     printf("X: %d, Y: %d", game->currentPiece->y, game->currentPiece->x);
     game->board[game->currentPiece->y][game->currentPiece->x] = 1;
+
+    for (int i = 0; i < 4; i++)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            game->board[game->currentPiece->y + i][game->currentPiece->x + k] = TetrominoShapes[game->currentPiece->shape][i][k];
+        }
+    }
 }
 
 void spawn_new_tetromino(struct Game *game)
