@@ -4,6 +4,8 @@
 #include <termios.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <stdlib.h>
+#include <time.h>
 
 #include "game.h"
 
@@ -91,6 +93,12 @@ void game_loop(struct Game *game)
 {
     while (1)
     {
+        if (collision_detected(game))
+        {
+            spawn_new_tetromino(game);
+            continue;
+        }
+
         check_input(game);
         update_board(game);
         draw_game(game);
@@ -116,30 +124,74 @@ void draw_game(struct Game *game)
 void check_input(struct Game *game)
 {
     int pressed_key = get_key();
-    if (pressed_key)
-        game->board[0][0] = 1;
+
+    if (pressed_key == 'd')
+        game->currentPiece->x++;
+
+    if (pressed_key == 'a')
+        game->currentPiece->x--;
+}
+
+int collision_detected(struct Game *game)
+{
+    struct Tetromino *currentPiece = game->currentPiece;
+
+    int minYOffset = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        int yOffset = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
+        if (yOffset > minYOffset)
+            minYOffset = yOffset;
+    }
+
+    if (currentPiece->y + minYOffset >= NUM_ROWS - 1) // bottom edge reached
+        return 1;
+
+    for (int i = 0; i < 4; ++i)
+    {
+        int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
+        int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
+        if (game->board[currentPiece->y + minYOffset + 1][currentPiece->x + x])
+            return 1;
+    }
+
+    return 0;
 }
 
 void update_board(struct Game *game)
 {
-    // todo check if we need to spawn a new piece
+    struct Tetromino *currentPiece = game->currentPiece;
+
+    // shift piece down every tick
     game->currentPiece->y++;
-    printf("X: %d, Y: %d", game->currentPiece->y, game->currentPiece->x);
-    game->board[game->currentPiece->y][game->currentPiece->x] = 1;
 
     for (int i = 0; i < 4; i++)
     {
-        for (int k = 0; k < 4; k++)
-        {
-            game->board[game->currentPiece->y + i][game->currentPiece->x + k] = TetrominoShapes[game->currentPiece->shape][i][k];
-        }
+        int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
+        int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
+
+        // erase old piece position
+        game->board[game->currentPiece->y + y - 1][game->currentPiece->x + x] = 0;
+    }
+
+    for (int i = 0; i < 4; i++)
+    {
+        int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
+        int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
+
+        // draw new piece
+        game->board[currentPiece->y + y][currentPiece->x + x] = 1;
     }
 }
 
 void spawn_new_tetromino(struct Game *game)
 {
-    static struct Tetromino newPiece = {.x = 0, .y = 0, .shape = I};
-    game->currentPiece = &newPiece;
+    static struct Tetromino storage; /* survives between calls */
+
+    enum Shape randomShape = (rand() % (6 - 0 + 1)) + 0;
+
+    storage = (struct Tetromino){.x = 0, .y = 0, .rotation = 0, .shape = randomShape};
+    game->currentPiece = &storage;
 }
 
 void quit(int signum)
@@ -153,6 +205,7 @@ void quit(int signum)
 int main()
 {
     signal(SIGINT, quit);
+    srand(time(NULL));
     struct Game g = {.board = {{0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
