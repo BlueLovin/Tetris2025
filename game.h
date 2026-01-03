@@ -33,7 +33,6 @@ static const int TetrominoShapes[7][4][4] = {
         {0, 0, 0, 0},
     },
     [Z] = {{1, 1, 0, 0}, {0, 1, 1, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    [L] = {{1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0, 0, 0}},
     [L] = {{0, 1, 0, 0}, {0, 1, 0, 0}, {0, 1, 0, 0}, {1, 1, 0, 0}},
     [T] = {{1, 1, 1, 0}, {0, 1, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
 };
@@ -45,4 +44,5 @@ struct Tetromino
 };
 
 void draw_game(struct Game *game);
+void update_board(struct Game *game);
 void check_input(struct Game *game);

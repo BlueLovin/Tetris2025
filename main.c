@@ -92,6 +92,7 @@ void game_loop(struct Game *game)
     while (1)
     {
         check_input(game);
+        update_board(game);
         draw_game(game);
 
         sleep(game->TICK_RATE);
@@ -119,6 +120,20 @@ void check_input(struct Game *game)
         game->board[0][0] = 1;
 }
 
+void update_board(struct Game *game)
+{
+    // todo check if we need to spawn a new piece
+    game->currentPiece->y++;
+    printf("X: %d, Y: %d", game->currentPiece->y, game->currentPiece->x);
+    game->board[game->currentPiece->y][game->currentPiece->x] = 1;
+}
+
+void spawn_new_tetromino(struct Game *game)
+{
+    static struct Tetromino newPiece = {.x = 0, .y = 0, .shape = I};
+    game->currentPiece = &newPiece;
+}
+
 void quit(int signum)
 {
     printf("\e[?25h"); // Show term cursor
@@ -140,13 +155,15 @@ int main()
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0}},
-                     .TICK_RATE = 0.5};
+                     .TICK_RATE = 1};
 
     setbuf(stdout, NULL);
     tty_raw_mode();
     printf("\033[H");         // move cursor to top left of terminal
     printf("\033[J");         // Clear term from cursor down
     fputs("\e[?25l", stdout); /* hide the cursor */
+
+    spawn_new_tetromino(&g);
 
     game_loop(&g);
 
