@@ -148,27 +148,68 @@ void draw_game(struct Game *game)
     }
 }
 
+int get_tetromino_width(struct Tetromino *tetromino)
+{
+    int largestXVal = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        int xOffset = TetrominoShapes[tetromino->shape][tetromino->rotation][i][0];
+        if (largestXVal < xOffset)
+            largestXVal = xOffset;
+    }
+
+    return largestXVal;
+}
+
+int can_current_piece_move_there(struct Game *game, int x_offset, int y_offset, int new_rotation)
+{
+    struct Tetromino *currentPiece = game->currentPiece;
+    for (int i = 0; i < 4; i++)
+    {
+        int pixelXOffset = TetrominoShapes[currentPiece->shape][new_rotation][i][0];
+        int pixelYOffset = TetrominoShapes[currentPiece->shape][new_rotation][i][1];
+        if (game->board[currentPiece->y + pixelYOffset + y_offset][currentPiece->x + pixelXOffset + x_offset] == 2)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
 void apply_key(struct Game *game, int pressed_key)
 {
     if (!pressed_key)
         return;
 
-    if (pressed_key == 'd')
+    struct Tetromino *currentPiece = game->currentPiece;
+    int currentPieceWidth = get_tetromino_width(currentPiece);
+
+    if (pressed_key == 'd' && currentPiece->x < NUM_COLS - 1 - currentPieceWidth)
     {
-        erase_current_piece(game);
-        game->currentPiece->x++;
+        if (can_current_piece_move_there(game, 1, 0, currentPiece->rotation))
+        {
+            erase_current_piece(game);
+            currentPiece->x++;
+        }
     }
 
-    if (pressed_key == 'a')
+    if (pressed_key == 'a' && currentPiece->x > 0)
     {
-        erase_current_piece(game);
-        game->currentPiece->x--;
+        if (can_current_piece_move_there(game, -1, 0, currentPiece->rotation))
+        {
+            erase_current_piece(game);
+            currentPiece->x--;
+        }
     }
 
     if (pressed_key == 's')
     {
-        erase_current_piece(game);
-        game->currentPiece->rotation++;
+        if (can_current_piece_move_there(game, 0, 0, currentPiece->rotation + 1))
+        {
+            erase_current_piece(game);
+            currentPiece->rotation++;
+        }
     }
 }
 
@@ -191,7 +232,7 @@ int collision_detected(struct Game *game)
     {
         int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
         int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
-        if (game->board[currentPiece->y + minYOffset][currentPiece->x + x])
+        if (game->board[currentPiece->y + y][currentPiece->x + x])
             return 1;
     }
 
