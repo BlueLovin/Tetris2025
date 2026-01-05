@@ -4,8 +4,10 @@
 struct Game
 {
     int board[NUM_ROWS][NUM_COLS];
-    const int TICK_RATE;
+    const int INPUT_TICK_RATE_MS;
+    const int GRAVITY_TICK_RATE_MS;
     struct Tetromino *currentPiece;
+    int game_over;
 };
 
 enum Shape
@@ -15,7 +17,6 @@ enum Shape
     S,
     Z,
     L,
-    J,
     T
 };
 
@@ -168,6 +169,8 @@ struct Tetromino
 
 void draw_game(struct Game *game);
 void update_board(struct Game *game);
-void check_input(struct Game *game);
+void apply_key(struct Game *game, int pressed_key);
 void spawn_new_tetromino(struct Game *game);
 int collision_detected(struct Game *game);
+void lock_current_piece(struct Game *game);
+void erase_current_piece(struct Game *game);

@@ -89,22 +89,49 @@ int get_key(void)
     return 0;
 }
 
+static int now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 void game_loop(struct Game *game)
 {
-    while (1)
+    int last_gravity = now_ms();
+    const int gravity_delay_ms = 500;
+
+    while (!game->game_over)
     {
-        if (collision_detected(game))
+        int key = get_key();
+        if (key)
         {
-            spawn_new_tetromino(game);
-            continue;
+            apply_key(game, key); /* move/rotate */
+            update_board(game);
+            draw_game(game);
         }
 
-        check_input(game);
-        update_board(game);
-        draw_game(game);
+        /* gravity tick */
+        if (now_ms() - last_gravity >= gravity_delay_ms)
+        {
+            erase_current_piece(game);
 
-        sleep(game->TICK_RATE);
+            game->currentPiece->y++;
+            if (collision_detected(game))
+            {
+                game->currentPiece->y--;
+                lock_current_piece(game);
+                spawn_new_tetromino(game);
+            }
+            update_board(game);
+            draw_game(game);
+            last_gravity = now_ms();
+        }
+
+        usleep(10 * 1000); /* 10 ms, keeps CPU usage low */
     }
+
+    printf("GAME OVER!");
 }
 
 void draw_game(struct Game *game)
@@ -115,21 +142,34 @@ void draw_game(struct Game *game)
         for (int colIdx = 0; colIdx < NUM_COLS; colIdx++)
         {
             int boardPieceToRender = game->board[rowIdx][colIdx];
-            printf("%d", boardPieceToRender);
+            putchar("-##"[boardPieceToRender]);
         }
-        printf("\n");
+        putchar('\n');
     }
 }
 
-void check_input(struct Game *game)
+void apply_key(struct Game *game, int pressed_key)
 {
-    int pressed_key = get_key();
+    if (!pressed_key)
+        return;
 
     if (pressed_key == 'd')
+    {
+        erase_current_piece(game);
         game->currentPiece->x++;
+    }
 
     if (pressed_key == 'a')
+    {
+        erase_current_piece(game);
         game->currentPiece->x--;
+    }
+
+    if (pressed_key == 's')
+    {
+        erase_current_piece(game);
+        game->currentPiece->rotation++;
+    }
 }
 
 int collision_detected(struct Game *game)
@@ -144,35 +184,36 @@ int collision_detected(struct Game *game)
             minYOffset = yOffset;
     }
 
-    if (currentPiece->y + minYOffset >= NUM_ROWS - 1) // bottom edge reached
+    if (currentPiece->y + minYOffset >= NUM_ROWS) // bottom edge reached
         return 1;
 
     for (int i = 0; i < 4; ++i)
     {
         int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
         int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
-        if (game->board[currentPiece->y + minYOffset + 1][currentPiece->x + x])
+        if (game->board[currentPiece->y + minYOffset][currentPiece->x + x])
             return 1;
     }
 
     return 0;
 }
 
-void update_board(struct Game *game)
+void erase_current_piece(struct Game *game)
 {
     struct Tetromino *currentPiece = game->currentPiece;
-
-    // shift piece down every tick
-    game->currentPiece->y++;
-
     for (int i = 0; i < 4; i++)
     {
         int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
         int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
 
         // erase old piece position
-        game->board[game->currentPiece->y + y - 1][game->currentPiece->x + x] = 0;
+        game->board[game->currentPiece->y + y][game->currentPiece->x + x] = 0;
     }
+}
+
+void update_board(struct Game *game)
+{
+    struct Tetromino *currentPiece = game->currentPiece;
 
     for (int i = 0; i < 4; i++)
     {
@@ -184,13 +225,39 @@ void update_board(struct Game *game)
     }
 }
 
+void lock_current_piece(struct Game *game)
+{
+    struct Tetromino *currentPiece = game->currentPiece;
+    for (int i = 0; i < 4; ++i)
+    {
+        int x = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][0];
+        int y = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
+        game->board[currentPiece->y + y][currentPiece->x + x] = 2; // 2 represents a locked piece
+    }
+}
+
 void spawn_new_tetromino(struct Game *game)
 {
     static struct Tetromino storage; /* survives between calls */
 
-    enum Shape randomShape = (rand() % (6 - 0 + 1)) + 0;
+    enum Shape randomShape = (rand() % 6);
 
-    storage = (struct Tetromino){.x = 0, .y = 0, .rotation = 0, .shape = randomShape};
+    storage = (struct Tetromino){.x = 2, .y = 0, .rotation = 0, .shape = randomShape};
+
+    // check for game over
+    for (int i = 0; i < 4; ++i)
+    {
+        int x = TetrominoShapes[storage.shape][storage.rotation][i][0];
+        int y = TetrominoShapes[storage.shape][storage.rotation][i][1];
+
+        // space already occupied
+        if (game->board[y][x])
+        {
+            game->game_over = 1;
+            return;
+        }
+    }
+
     game->currentPiece = &storage;
 }
 
@@ -216,7 +283,8 @@ int main()
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0},
                                {0, 0, 0, 0, 0, 0, 0}},
-                     .TICK_RATE = 1};
+                     .GRAVITY_TICK_RATE_MS = 500,
+                     .INPUT_TICK_RATE_MS = 50};
 
     setbuf(stdout, NULL);
     tty_raw_mode();
