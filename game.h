@@ -45,10 +45,10 @@ static const int TetrominoShapes[7][4][4][2] = {
                {0, 3},
            },
            {
+               {0, 0},
                {1, 0},
                {2, 0},
                {3, 0},
-               {4, 0},
            },
            {
                {0, 0},
@@ -57,10 +57,10 @@ static const int TetrominoShapes[7][4][4][2] = {
                {0, 3},
            },
            {
+               {0, 0},
                {1, 0},
                {2, 0},
                {3, 0},
-               {4, 0},
            }},
     [Z] = {{
                {0, 0},
@@ -155,8 +155,8 @@ static const int TetrominoShapes[7][4][4][2] = {
            {
                {0, 0},
                {0, 1},
-               {1, 1},
                {0, 2},
+               {1, 1},
            }},
 };
 
@@ -174,3 +174,5 @@ void spawn_new_tetromino(struct Game *game);
 int collision_detected(struct Game *game);
 void lock_current_piece(struct Game *game);
 void erase_current_piece(struct Game *game);
+void clear_row(struct Game *game, int row_num);
+void clear_full_rows(struct Game *game);

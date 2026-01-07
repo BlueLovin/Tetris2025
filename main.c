@@ -121,6 +121,7 @@ void game_loop(struct Game *game)
             {
                 game->currentPiece->y--;
                 lock_current_piece(game);
+                clear_full_rows(game);
                 spawn_new_tetromino(game);
             }
             update_board(game);
@@ -148,6 +149,19 @@ void draw_game(struct Game *game)
     }
 }
 
+int get_tetromino_height(struct Tetromino *tetromino)
+{
+    int largestYVal = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        int yOffset = TetrominoShapes[tetromino->shape][tetromino->rotation][i][1];
+        if (largestYVal < yOffset)
+            largestYVal = yOffset;
+    }
+
+    return largestYVal + 1;
+}
+
 int get_tetromino_width(struct Tetromino *tetromino)
 {
     int largestXVal = 0;
@@ -168,13 +182,53 @@ int can_current_piece_move_there(struct Game *game, int x_offset, int y_offset, 
     {
         int pixelXOffset = TetrominoShapes[currentPiece->shape][new_rotation][i][0];
         int pixelYOffset = TetrominoShapes[currentPiece->shape][new_rotation][i][1];
-        if (game->board[currentPiece->y + pixelYOffset + y_offset][currentPiece->x + pixelXOffset + x_offset] == 2)
+
+        int newY = currentPiece->y + pixelYOffset + y_offset;
+        int newX = currentPiece->x + pixelXOffset + x_offset;
+
+        int spaceIsOccupied = game->board[newY][newX] == 2;
+        int isOutOfBounds = newY > NUM_ROWS - 1 || newX > NUM_COLS - 1;
+        if (isOutOfBounds || spaceIsOccupied)
         {
             return 0;
         }
     }
 
     return 1;
+}
+
+void clear_full_rows(struct Game *game)
+{
+    for (int i = NUM_ROWS + 1; i > 0; --i)
+    {
+        int rowMustBeCleared = 1;
+        for (int k = 0; k < NUM_COLS; k++)
+        {
+            if (game->board[i][k] == 0)
+            {
+                rowMustBeCleared = 0;
+                break;
+            }
+        }
+
+        if (rowMustBeCleared)
+        {
+            clear_row(game, i);
+            i++;
+        }
+    }
+}
+
+void clear_row(struct Game *game, int row_num)
+{
+    for (int i = row_num; i > 0; i--)
+    {
+        // write row above current row, into current row.
+        for (int k = 0; k < NUM_COLS; k++)
+        {
+            game->board[i][k] = game->board[i - 1][k];
+        }
+    }
 }
 
 void apply_key(struct Game *game, int pressed_key)
@@ -205,10 +259,16 @@ void apply_key(struct Game *game, int pressed_key)
 
     if (pressed_key == 's')
     {
-        if (can_current_piece_move_there(game, 0, 0, currentPiece->rotation + 1))
+        int newRotation = currentPiece->rotation + 1;
+        if (newRotation > 3)
+        {
+            newRotation = 0;
+        }
+
+        if (can_current_piece_move_there(game, 0, 0, newRotation))
         {
             erase_current_piece(game);
-            currentPiece->rotation++;
+            currentPiece->rotation = newRotation;
         }
     }
 }
@@ -217,15 +277,8 @@ int collision_detected(struct Game *game)
 {
     struct Tetromino *currentPiece = game->currentPiece;
 
-    int minYOffset = 0;
-    for (int i = 0; i < 4; i++)
-    {
-        int yOffset = TetrominoShapes[currentPiece->shape][currentPiece->rotation][i][1];
-        if (yOffset > minYOffset)
-            minYOffset = yOffset;
-    }
-
-    if (currentPiece->y + minYOffset >= NUM_ROWS) // bottom edge reached
+    int currentPieceHeight = get_tetromino_height(currentPiece);
+    if (currentPiece->y + currentPieceHeight > NUM_ROWS) // bottom edge reached
         return 1;
 
     for (int i = 0; i < 4; ++i)
@@ -281,8 +334,11 @@ void spawn_new_tetromino(struct Game *game)
 {
     static struct Tetromino storage; /* survives between calls */
 
-    enum Shape randomShape = (rand() % 6);
+    // enum Shape randomShape = (rand() % 6);
+    enum Shape randomShape = I;
 
+    int initial_x = 2;
+    int initial_y = 0;
     storage = (struct Tetromino){.x = 2, .y = 0, .rotation = 0, .shape = randomShape};
 
     // check for game over
@@ -292,7 +348,7 @@ void spawn_new_tetromino(struct Game *game)
         int y = TetrominoShapes[storage.shape][storage.rotation][i][1];
 
         // space already occupied
-        if (game->board[y][x])
+        if (game->board[y + initial_y][x + initial_x] == 2)
         {
             game->game_over = 1;
             return;
