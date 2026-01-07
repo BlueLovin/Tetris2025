@@ -334,8 +334,7 @@ void spawn_new_tetromino(struct Game *game)
 {
     static struct Tetromino storage; /* survives between calls */
 
-    // enum Shape randomShape = (rand() % 6);
-    enum Shape randomShape = I;
+    enum Shape randomShape = (rand() % 6);
 
     int initial_x = 2;
     int initial_y = 0;

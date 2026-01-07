@@ -163,7 +163,7 @@ static const int TetrominoShapes[7][4][4][2] = {
 struct Tetromino
 {
     int x, y;
-    int rotation; // 1,2,3,4
+    int rotation; // 0,1,2,3
     enum Shape shape;
 };
 
